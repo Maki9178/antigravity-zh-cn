@@ -372,3 +372,24 @@ test('macOS Cmd+Option+Shift+L toggles even when Option produces a dead/special 
   assert.equal(label.nodeValue, '设置');
   controller.stop();
 });
+
+test('translates approval modes (including Turbo descriptions) and thinking effort controls', () => {
+  const { doc, element, text, controller } = setup();
+  const turboLabel = text(element(doc.body, 'span'), 'Turbo');
+  const turboDesc = text(element(doc.body, 'span'), 'Run all commands without restrictions.');
+  const defaultDesc = text(element(doc.body, 'span'), 'Ask before sensitive operations.');
+  const reviewDesc = text(element(doc.body, 'span'), 'Every command requires approval.');
+  const effortHeader = text(element(doc.body, 'span'), 'Thinking effort');
+  const effortLevel = text(element(doc.body, 'span'), 'Medium');
+  const effortTooltip = text(element(doc.body, 'div'),
+    'Controls how much time and quota the model spends reasoning before responding. Higher effort improves accuracy on hard problems, at the cost of slower responses and higher quota use.');
+  controller.start();
+  assert.equal(turboLabel.nodeValue, '极速');
+  assert.equal(turboDesc.nodeValue, '无限制运行所有命令。');
+  assert.equal(defaultDesc.nodeValue, '敏感操作前询问。');
+  assert.equal(reviewDesc.nodeValue, '每条命令都需要手动批准。');
+  assert.equal(effortHeader.nodeValue, '思考强度');
+  assert.equal(effortLevel.nodeValue, '中');
+  assert.equal(effortTooltip.nodeValue, '控制模型在回复前投入多少时间和额度进行推理。更高的强度能提升复杂问题的准确率，但响应更慢且消耗更多额度。');
+  controller.stop();
+});

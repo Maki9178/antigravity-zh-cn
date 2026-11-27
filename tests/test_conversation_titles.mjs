@@ -285,3 +285,23 @@ test('can be disabled via AG_ZH_AUTO_TITLE=0', () => {
   });
   assert.equal(dbOpened, false);
 });
+
+test('strips leading, inline, and trailing URLs/code so Chinese requests still produce Chinese titles', () => {
+  const longUrl = 'https://example.com/docs/' + 'very-long-english-path-segment/'.repeat(15) + '?query=1';
+  const cases = [
+    `${longUrl}\n帮我总结这篇文档的核心结论`,
+    `请参考 https://github.com/org/repo/pull/1234 分析一下改动风险`,
+    `检查这个配置有没有问题 https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers`,
+    '```ts\nconst server = createServer({ port: 8080 });\n```\n帮我给这段代码加上超时控制',
+  ];
+  for (const req of cases) {
+    const prompt = titlePrompt(req, 'Summarize documentation');
+    assert.match(prompt, /MUST write the title in Simplified Chinese/);
+    const input = JSON.parse(prompt.split('\n').at(-1));
+    assert.match(input.firstRequest, /[\u4e00-\u9fff]/);
+    // Rejects an English-only title when the request contains Chinese prose.
+    assert.equal(parseTitle('{"title":"Summarize documentation"}', req), null);
+    // Accepts a Chinese title.
+    assert.equal(parseTitle('{"title":"总结文档核心结论"}', req), '总结文档核心结论');
+  }
+});

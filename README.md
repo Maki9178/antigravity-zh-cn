@@ -10,7 +10,7 @@
    - 支持 `--dry-run`、`--status`、`--apply`、`--reapply`、`--restore`、`--best-effort` 及 `--codesign`（macOS）。
 2. **双层汉化（不修改体积庞大的 `language_server` 二进制）**
    - **Layer 1（Electron 主进程）**：锚点本地化 `dist/menu.js`、`dist/tray.js`、`dist/updater.js`、`dist/main.js` 中的顶部菜单（含 macOS 标准菜单与 Windows WSL 子菜单）、系统托盘、退出确认框与更新状态提示；注入 `ag-zh:get-override-dictionary` IPC 通道与自动对话标题模块。
-   - **Layer 2（Hub Web UI 渲染层）**：向 `dist/preload.js` 注入轻量 DOM i18n 引擎与 **558 条精确词条 + 27 条正则模板**，配合 `MutationObserver` 动态跟踪界面变化。
+   - **Layer 2（Hub Web UI 渲染层）**：向 `dist/preload.js` 注入轻量 DOM i18n 引擎与 **610 条精确词条 + 29 条正则模板**，配合 `MutationObserver` 动态跟踪界面变化。
 3. **严格内容保护与热切换**
    - 保护代码块、编辑器、终端输出、对话正文、文件路径与输入内容不被误翻；保留 `Antigravity`、`Gemini`、`MCP`、`SSH` 等专有名词。
    - 随时按 **`Ctrl+Alt+Shift+L`**（Windows）或 **`Cmd+Option+Shift+L`** / **`Ctrl+Option+Shift+L`**（macOS）在中文与原始英文之间无损切换。
