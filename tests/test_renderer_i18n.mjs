@@ -393,3 +393,17 @@ test('translates approval modes (including Turbo descriptions) and thinking effo
   assert.equal(effortTooltip.nodeValue, '控制模型在回复前投入多少时间和额度进行推理。更高的强度能提升复杂问题的准确率，但响应更慢且消耗更多额度。');
   controller.stop();
 });
+
+test('exact UI labels containing slashes translate while paths stay protected', () => {
+  const { doc, element, text, controller } = setup();
+  const slash1 = text(element(doc.body, 'span'), 'Allow/deny specific terminal commands.');
+  const slash2 = text(element(doc.body, 'span'), 'Toggle Between Light/Dark Themes');
+  const slash3 = text(element(doc.body, 'span'), 'Add to Chat/Quote');
+  const pathNode = text(element(doc.body, 'span'), 'dist/main.js');
+  controller.start();
+  assert.equal(slash1.nodeValue, '允许或拒绝指定终端命令。');
+  assert.equal(slash2.nodeValue, '切换浅色/深色主题');
+  assert.equal(slash3.nodeValue, '添加到对话/引用');
+  assert.equal(pathNode.nodeValue, 'dist/main.js');
+  controller.stop();
+});

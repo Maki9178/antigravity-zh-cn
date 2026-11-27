@@ -6,6 +6,7 @@ set -euo pipefail
 #   ./install.sh                  # 安装补丁并执行 ad-hoc 重签
 #   ./install.sh --dry-run        # 仅检测锚点，不改动文件
 #   ./install.sh --reapply        # 拉取新版词典/代码后一键重打补丁
+#   ./install.sh --ensure-patched # 智能检查：仅在未汉化或词典过时时执行
 #   ./install.sh --best-effort    # AG 更新导致主进程锚点变化时的兼容模式
 #   ./install.sh --no-codesign    # 跳过 ad-hoc codesign
 
@@ -15,6 +16,7 @@ PATCH_SCRIPT="$SCRIPT_DIR/scripts/patch_ag.py"
 AG_DIR=""
 DRY_RUN=0
 REAPPLY=0
+ENSURE_PATCHED=0
 BEST_EFFORT=0
 DO_CODESIGN=1
 
@@ -32,6 +34,10 @@ while [[ $# -gt 0 ]]; do
       REAPPLY=1
       shift
       ;;
+    --ensure-patched)
+      ENSURE_PATCHED=1
+      shift
+      ;;
     --best-effort)
       BEST_EFFORT=1
       shift
@@ -41,7 +47,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     -h|--help)
-      sed -n '4,10p' "$0"
+      sed -n '4,11p' "$0"
       exit 0
       ;;
     *)
@@ -77,6 +83,8 @@ fi
 ARGS=("$PATCH_SCRIPT" "--ag-dir" "$AG_DIR")
 if [[ "$DRY_RUN" -eq 1 ]]; then
   ARGS+=("--dry-run")
+elif [[ "$ENSURE_PATCHED" -eq 1 ]]; then
+  ARGS+=("--ensure-patched")
 elif [[ "$REAPPLY" -eq 1 ]]; then
   ARGS+=("--reapply")
 else

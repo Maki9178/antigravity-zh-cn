@@ -6,6 +6,7 @@ param(
     [string]$AgDir = "$env:LOCALAPPDATA\Programs\antigravity",
     [switch]$DryRun,
     [switch]$Reapply,
+    [switch]$EnsurePatched,
     [switch]$BestEffort
 )
 
@@ -25,6 +26,8 @@ if (-not $DryRun) {
 $argsList = @($ScriptPath, "--ag-dir", $AgDir)
 if ($DryRun) {
     $argsList += "--dry-run"
+} elseif ($EnsurePatched) {
+    $argsList += "--ensure-patched"
 } elseif ($Reapply) {
     $argsList += "--reapply"
 } else {

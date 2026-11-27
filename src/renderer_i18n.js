@@ -104,11 +104,11 @@
   function translateString(original, compiled) {
     if (typeof original !== 'string') return null;
     const core = original.trim();
-    if (!core || looksLikePath(core)) return null;
+    if (!core) return null;
 
     const hasCjk = CJK.test(core);
     let translated = hasCjk ? undefined : compiled.exact.get(core);
-    if (translated === undefined && core.length <= 160) {
+    if (translated === undefined && core.length <= 160 && !looksLikePath(core)) {
       for (const rule of compiled.patterns) {
         if ((!hasCjk || rule.allowMixedLanguage) && core.length <= rule.maxLength && rule.regex.test(core)) {
           translated = core.replace(rule.regex, rule.replace);

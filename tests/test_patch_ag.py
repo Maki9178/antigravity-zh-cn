@@ -452,6 +452,17 @@ class PatchCliTests(unittest.TestCase):
         self.cli("--apply")
         self.assertTrue((self.working / "app.asar.bak.v44.10.0").is_file())
 
+    def test_ensure_patched_is_noop_when_current_and_patches_after_update(self):
+        self.cli("--apply")
+        noop = self.cli("--ensure-patched")
+        self.assertIn("already patched and up-to-date", noop)
+        # Simulate AG auto-update replacing app.asar with a fresh unpatched build.
+        (self.working / "version").write_text("44.10.0\n", encoding="utf-8")
+        write_fixture(self.target, SOURCES)
+        reapplied = self.cli("--ensure-patched")
+        self.assertIn("needs localization update (apply)", reapplied)
+        self.assertIn("PATCHED (5/5 files)", self.cli("--status"))
+
 
 if __name__ == "__main__":
     unittest.main()

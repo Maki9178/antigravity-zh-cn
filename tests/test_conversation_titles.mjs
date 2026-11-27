@@ -305,3 +305,62 @@ test('strips leading, inline, and trailing URLs/code so Chinese requests still p
     assert.equal(parseTitle('{"title":"总结文档核心结论"}', req), '总结文档核心结论');
   }
 });
+
+test('tray menu toggles automatic conversation titles and persists preference', () => {
+  const inserted = [];
+  const files = new Map();
+  let intervalCalls = 0;
+
+  const modules = {
+    electron: {
+      app: { once() {} },
+      session: { defaultSession: { webRequest: { onBeforeRequest() {} } } },
+    },
+    'node:sqlite': { DatabaseSync: class { prepare() { return { all: () => [], get: () => null }; } close() {} } },
+    '@bufbuild/protobuf/wire': {},
+    'node:fs': {
+      existsSync: (p) => files.has(p),
+      mkdirSync() {},
+      readFileSync: (p) => {
+        if (!files.has(p)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        return files.get(p);
+      },
+      writeFileSync: (p, content) => { files.set(p, content); },
+      renameSync: (from, to) => { files.set(to, files.get(from)); files.delete(from); },
+    },
+    'node:path': { join: (...parts) => parts.join('/') },
+    'node:os': { homedir: () => '/fake' },
+    'node:https': { request() {} },
+    './authBootstrap': { getActiveLsPort: () => 0, getActiveLsCsrfToken: () => '' },
+    './actuator/pinnedLsCert': { PINNED_LS_CERTS_PEM: ['mock'] },
+    './tray': {
+      insertTrayMenuItem(pos, opts) {
+        inserted.push({ pos, opts });
+      },
+    },
+  };
+
+  runInNewContext(source + '\nstartConversationTitles()', {
+    require: (name) => modules[name],
+    process: { env: {}, pid: 42 },
+    Buffer,
+    URL,
+    console,
+    setInterval: () => { intervalCalls += 1; return { unref() {} }; },
+    clearInterval() {},
+    setTimeout,
+    clearTimeout,
+  });
+
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].pos, 2);
+  assert.equal(inserted[0].opts.id, 'ag-zh-auto-title');
+  assert.equal(inserted[0].opts.checked, true);
+  assert.equal(intervalCalls, 1);
+
+  inserted[0].opts.click({ checked: false });
+  assert.deepEqual(JSON.parse(files.get('/fake/.gemini/antigravity/zh-cn-override.json')), { autoTitle: false });
+
+  inserted[0].opts.click({ checked: true });
+  assert.deepEqual(JSON.parse(files.get('/fake/.gemini/antigravity/zh-cn-override.json')), { autoTitle: true });
+});

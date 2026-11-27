@@ -115,18 +115,62 @@ function titleEditIds(payload, BinaryReader) {
   return setsTitle ? ids : [];
 }
 
-function isAutoTitleDisabled(dataDir) {
-  if (/^(?:0|false|off|no)$/i.test(String(process.env.AG_ZH_AUTO_TITLE ?? '').trim())) return true;
+function readTitlePreference(dataDir) {
+  if (/^(?:0|false|off|no)$/i.test(String(process.env.AG_ZH_AUTO_TITLE ?? '').trim())) return false;
   try {
     const { readFileSync } = require('node:fs');
     const { join } = require('node:path');
     const raw = readFileSync(join(dataDir, 'zh-cn-override.json'), 'utf8');
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.autoTitle === false) return true;
+    if (parsed && typeof parsed.autoTitle === 'boolean') return parsed.autoTitle;
   } catch {
     // Missing or malformed override file keeps default enabled behavior.
   }
-  return false;
+  return true;
+}
+
+function writeTitlePreference(dataDir, enabled) {
+  const { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } = require('node:fs');
+  const { join } = require('node:path');
+  mkdirSync(dataDir, { recursive: true });
+  const filePath = join(dataDir, 'zh-cn-override.json');
+  let data = {};
+  if (existsSync(filePath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) data = parsed;
+    } catch {
+      return false;
+    }
+  }
+  data.autoTitle = Boolean(enabled);
+  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  renameSync(tmpPath, filePath);
+  return true;
+}
+
+function isAutoTitleDisabled(dataDir) {
+  return !readTitlePreference(dataDir);
+}
+
+function registerTrayTitleToggle(getEnabled, onToggle) {
+  try {
+    const trayModule = require('./tray');
+    if (!trayModule || typeof trayModule.insertTrayMenuItem !== 'function') return;
+    trayModule.insertTrayMenuItem(2, {
+      id: 'ag-zh-auto-title',
+      label: '自动中文短标题',
+      type: 'checkbox',
+      checked: Boolean(getEnabled()),
+      click: (menuItem) => {
+        const next = Boolean(menuItem?.checked ?? !getEnabled());
+        onToggle(next);
+      },
+    });
+  } catch {
+    // Tray may be unavailable in headless tests or future app layouts.
+  }
 }
 
 function startConversationTitles() {
@@ -139,7 +183,8 @@ function startConversationTitles() {
   const { getActiveLsPort, getActiveLsCsrfToken } = require('./authBootstrap');
   const { PINNED_LS_CERTS_PEM } = require('./actuator/pinnedLsCert');
   const dataDir = process.env.ANTIGRAVITY_APP_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
-  if (isAutoTitleDisabled(dataDir)) return;
+  let titleEnabled = readTitlePreference(dataDir);
+  const envForcedOff = /^(?:0|false|off|no)$/i.test(String(process.env.AG_ZH_AUTO_TITLE ?? '').trim());
   const dbPath = join(dataDir, 'conversation_summaries.db');
   const startedAt = new Date().toISOString();
   let db;
@@ -155,23 +200,29 @@ function startConversationTitles() {
   const retryState = new Map();
   const failedModels = new Set();
 
-  // The desktop uses the same stored title field for a model title and a manual rename.
-  // Only renderer title updates indicate editing by the user. Read no other request body.
-  session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://127.0.0.1/*'] }, (details, callback) => {
-    try {
-      const url = new URL(details.url);
-      if (url.pathname === SERVER_SERVICE + RENAME_METHOD && Number(url.port) === getActiveLsPort()
-        && details.method === 'POST' && details.webContentsId > 0) {
-        const chunks = (details.uploadData ?? []).map((part) => part.bytes).filter(Boolean);
-        const ids = titleEditIds(Buffer.concat(chunks), BinaryReader);
-        for (const id of ids) if (CONVERSATION_ID.test(id)) manualTitles.add(id);
+  let hookStarted = false;
+
+  function ensureRenameObserver() {
+    if (hookStarted || !titleEnabled) return;
+    hookStarted = true;
+    // The desktop uses the same stored title field for a model title and a manual rename.
+    // Only renderer title updates indicate editing by the user. Read no other request body.
+    session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://127.0.0.1/*'] }, (details, callback) => {
+      try {
+        const url = new URL(details.url);
+        if (url.pathname === SERVER_SERVICE + RENAME_METHOD && Number(url.port) === getActiveLsPort()
+          && details.method === 'POST' && details.webContentsId > 0) {
+          const chunks = (details.uploadData ?? []).map((part) => part.bytes).filter(Boolean);
+          const ids = titleEditIds(Buffer.concat(chunks), BinaryReader);
+          for (const id of ids) if (CONVERSATION_ID.test(id)) manualTitles.add(id);
+        }
+      } catch {
+        // Leave the application's rename path available regardless of encoding.
+      } finally {
+        callback({ cancel: false });
       }
-    } catch {
-      // Leave the application's rename path available regardless of encoding.
-    } finally {
-      callback({ cancel: false });
-    }
-  });
+    });
+  }
 
   function rpc(method, input, port) {
     const token = getActiveLsCsrfToken();
@@ -247,7 +298,7 @@ function startConversationTitles() {
   }
 
   async function poll() {
-    if (stopped || busy) return;
+    if (stopped || busy || !titleEnabled) return;
     if (!db) {
       try { connectDatabase(); } catch { return; }
     }
@@ -326,12 +377,32 @@ function startConversationTitles() {
     }
   }
 
-  const timer = setInterval(poll, 2500);
-  timer.unref();
+  let timer = null;
+  function ensureLoop() {
+    if (timer || stopped || !titleEnabled) return;
+    ensureRenameObserver();
+    timer = setInterval(poll, 2500);
+    timer.unref();
+    void poll();
+  }
+  if (!envForcedOff) {
+    registerTrayTitleToggle(
+      () => titleEnabled,
+      (next) => {
+        titleEnabled = Boolean(next);
+        try {
+          writeTitlePreference(dataDir, titleEnabled);
+        } catch (error) {
+          console.warn('[ag-zh-cn] save autoTitle preference:', error.code ?? error.message);
+        }
+        if (titleEnabled) ensureLoop();
+      },
+    );
+  }
   app.once('will-quit', () => {
     stopped = true;
-    clearInterval(timer);
+    if (timer) clearInterval(timer);
     db?.close();
   });
-  void poll();
+  ensureLoop();
 }

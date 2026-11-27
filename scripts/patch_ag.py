@@ -807,6 +807,38 @@ def cmd_restore(asar_path: Path, version: str, ag_dir: Path, *, codesign: bool =
     return 0
 
 
+def cmd_ensure_patched(
+    asar_path: Path,
+    version: str,
+    ag_dir: Path,
+    *,
+    best_effort: bool = False,
+    codesign: bool = False,
+) -> int:
+    """For update-watcher hooks: check status and patch automatically only when needed."""
+    if not asar_path.exists():
+        print(f"[ERROR] app.asar not found: {asar_path}")
+        return 1
+    _, blobs = read_asar(asar_path)
+    patched_files = patched_entries(blobs)
+    meta = extract_patch_meta(blobs)
+    cur_digest = current_dict_digest()
+    if len(patched_files) == len(PATCH_ENTRIES) and meta and meta.get("dictSha256") == cur_digest:
+        print(f"[OK] Antigravity v{version} is already patched and up-to-date (dict={cur_digest}).")
+        return 0
+    reapply = len(patched_files) > 0
+    print(f"[INFO] Antigravity v{version} needs localization update ({'reapply' if reapply else 'apply'})...")
+    return cmd_apply(
+        asar_path,
+        version,
+        ag_dir,
+        dry_run=False,
+        reapply=reapply,
+        best_effort=best_effort,
+        codesign=codesign,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Antigravity 2.0 简体中文汉化补丁工具（Windows / macOS）")
     parser.add_argument("--ag-dir", type=Path, default=DEFAULT_AG_DIR, help="Antigravity 安装目录（macOS 可传入 .app 路径）")
@@ -816,6 +848,7 @@ def main() -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--apply", action="store_true", help="应用汉化补丁")
     group.add_argument("--reapply", action="store_true", help="从当前版本备份重新应用最新汉化补丁（若尚未补丁则直接应用）")
+    group.add_argument("--ensure-patched", action="store_true", help="智能检查：仅在未汉化（如 AG 更新后）或词典过时时自动补丁")
     group.add_argument("--dry-run", action="store_true", help="仅检测锚点，不写入磁盘")
     group.add_argument("--restore", action="store_true", help="从备份一键恢复原始 app.asar")
     group.add_argument("--status", action="store_true", help="查看当前汉化状态")
@@ -827,6 +860,14 @@ def main() -> int:
             return cmd_status(asar_path, version, args.ag_dir)
         if args.restore:
             return cmd_restore(asar_path, version, args.ag_dir, codesign=args.codesign)
+        if args.ensure_patched:
+            return cmd_ensure_patched(
+                asar_path,
+                version,
+                args.ag_dir,
+                best_effort=args.best_effort,
+                codesign=args.codesign,
+            )
         return cmd_apply(
             asar_path,
             version,
