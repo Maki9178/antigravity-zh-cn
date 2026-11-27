@@ -33,7 +33,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
-PATCH_VERSION = "2.0.0"
+PATCH_VERSION = "2.1.0"
 PATCH_MARKER = "/* __AG_ZH_CN_PATCH_V1__ */"
 META_PREFIX = "/* __AG_ZH_CN_META__="
 META_SUFFIX = " */"

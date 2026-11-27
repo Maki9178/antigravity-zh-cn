@@ -1,4 +1,4 @@
-﻿﻿<#
+﻿<#
 .SYNOPSIS
     安装或更新 Antigravity 2.0 简体中文汉化补丁（安装前请先完全退出 Antigravity 桌面端）
 #>

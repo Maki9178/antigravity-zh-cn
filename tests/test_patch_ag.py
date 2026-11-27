@@ -463,6 +463,14 @@ class PatchCliTests(unittest.TestCase):
         self.assertIn("needs localization update (apply)", reapplied)
         self.assertIn("PATCHED (5/5 files)", self.cli("--status"))
 
+    def test_powershell_scripts_have_single_utf8_bom_and_status_shows_current_version(self):
+        for name in ("install.ps1", "uninstall.ps1"):
+            raw = (ROOT / name).read_bytes()
+            self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), name)
+            self.assertFalse(raw[3:].startswith(b"\xef\xbb\xbf"), f"Duplicate BOM in {name}")
+        self.cli("--apply")
+        self.assertIn("Patch metadata      : v2.1.0", self.cli("--status"))
+
 
 if __name__ == "__main__":
     unittest.main()
